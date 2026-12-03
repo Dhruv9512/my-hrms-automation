@@ -124,7 +124,6 @@ a { color: inherit; }
 @media (max-width: 760px) { .modes { grid-template-columns: 1fr; } }
 .mode { position: relative; background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 20px; transition: border-color 200ms var(--ease), background-color 200ms var(--ease), opacity 200ms var(--ease); }
 .mode.on { border-color: var(--accent-line); background: linear-gradient(180deg, var(--raised), var(--card) 72px); }
-.mode.dim { opacity: 0.64; }
 .mode-head { display: flex; align-items: flex-start; gap: 12px; }
 .mode-icon { width: 32px; height: 32px; border-radius: 8px; background: var(--raised); border: 1px solid var(--line); display: grid; place-items: center; flex: none; color: var(--text-2); }
 .mode.on .mode-icon { color: var(--accent); }

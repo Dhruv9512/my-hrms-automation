@@ -8,7 +8,7 @@ type Emp = {
   plan_date: string | null; run_status: string | null; run_message: string | null;
 };
 
-const MODE: Record<string, string> = { off: "Off", day_plan: "Scheduled day", auto: "Auto checkout" };
+const MODE: Record<string, string> = { off: "Auto off", auto: "Auto checkout" };
 const RUN_DOT: Record<string, string> = { waiting: "accent", done: "on", failed: "bad", skipped: "" };
 const RUN_LABEL: Record<string, string> = { waiting: "Scheduled", done: "Done", failed: "Failed", skipped: "Skipped" };
 
@@ -80,7 +80,7 @@ export default function Admin() {
                 {data.employees.map((e) => (
                   <tr key={e.id} className={e.admin_disabled ? "off" : ""}>
                     <td>{e.name || "—"}<div className="soft small">{e.email}</div></td>
-                    <td>{MODE[e.mode] || e.mode}{e.plan_date && <div className="soft small mono">{e.plan_date}</div>}</td>
+                    <td>{MODE[e.mode] || e.mode}{e.plan_date && <div className="soft small">Scheduled day <span className="mono">{e.plan_date}</span></div>}</td>
                     <td>
                       {e.run_status ? <>
                         <span className="status"><span className={`dot ${RUN_DOT[e.run_status] ?? ""}`} />{RUN_LABEL[e.run_status] ?? e.run_status}</span>

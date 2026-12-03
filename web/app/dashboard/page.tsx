@@ -99,6 +99,9 @@ export default function Dashboard() {
       if (!res.ok) throw new Error(data.error || "Something went wrong");
       if (ok) setFlash(["ok", ok]);
       await load();
+      // The server schedules right away in the background; pick up the new checkout time.
+      setTimeout(load, 5000);
+      setTimeout(load, 15000);
       return true;
     } catch (e) {
       setFlash(["bad", (e as Error).message]);
@@ -117,10 +120,10 @@ export default function Dashboard() {
     );
   }
 
-  const planOn = me.mode === "day_plan";
+  const planOn = !!me.plan; // a pending plan = Scheduled day is on
   const autoOn = me.mode === "auto";
   const blocked = me.paused || me.adminDisabled;
-  const showForm = editing || (planOn && !me.plan);
+  const showForm = editing;
 
   async function togglePlan() {
     if (planOn) {
@@ -129,16 +132,13 @@ export default function Dashboard() {
     } else if (editing) {
       setEditing(false);
     } else {
-      if (autoOn && !confirm("Only one mode can be on.\n\nTurning on Scheduled day switches off Auto checkout after you save the plan. Continue?")) return;
       openPlanForm(me!);
     }
   }
 
   async function toggleAuto() {
     if (autoOn) return api("/api/mode", "POST", { mode: "off" }, "Auto checkout turned off");
-    if (planOn && !confirm(`Only one mode can be on.\n\nTurning on Auto checkout cancels your scheduled day${me!.plan ? ` (${prettyDate(me!.plan.plan_date)})` : ""}. Continue?`)) return;
-    setEditing(false);
-    await api("/api/mode", "POST", { mode: "auto" }, "Auto checkout is on. You are checked out at 8 hours, Monday to Friday");
+    await api("/api/mode", "POST", { mode: "auto" }, "Auto checkout is on. Your 8-hour checkout time is being calculated now");
   }
 
   function openAutoForm() {
@@ -184,18 +184,18 @@ export default function Dashboard() {
         {me.dryRun && <div className="notice warn"><FlaskConical /><span><b>Test mode.</b> Checkouts are simulated and nothing is sent to HRMS. Slack updates are sent for real</span></div>}
         {flash && <div className={`notice ${flash[0]}`}><FlashIcon /><span>{flash[1]}</span></div>}
 
-        <TodayCard run={me.run} mode={me.mode} dateLabel={prettyDate(me.today)} now={now} />
+        <TodayCard run={me.run} mode={me.plan?.plan_date === me.today ? "day_plan" : me.mode} dateLabel={prettyDate(me.today)} now={now} />
       </div>
 
       <section className="section">
         <div className="section-head">
           <div>
             <h2 className="section-title">Checkout mode</h2>
-            <p className="section-sub">Choose one. Turning one on switches the other off</p>
+            <p className="section-sub">Both can be on. On the date of a Scheduled day, the plan is used instead of Auto checkout</p>
           </div>
         </div>
         <div className="modes">
-          <article className={`mode ${planOn ? "on" : editing ? "on" : autoOn ? "dim" : ""}`}>
+          <article className={`mode ${planOn || editing ? "on" : ""}`}>
             <div className="mode-head">
               <span className="mode-icon"><CalendarClock /></span>
               <div style={{ flex: 1 }}>
@@ -213,7 +213,7 @@ export default function Dashboard() {
                   <li><span>Update</span><span className="pre">{me.plan.update_text}</span></li>
                 </ul>
                 <div className="mode-foot">
-                  <span className="status"><span className="dot accent" />On</span>
+                  <span className="status"><span className="dot accent" />{autoOn ? "On, takes priority over Auto checkout on this date" : "On"}</span>
                   <button className="btn btn-secondary" onClick={() => openPlanForm(me)} disabled={busy || blocked}><Pencil />Edit plan</button>
                 </div>
               </>
@@ -221,13 +221,13 @@ export default function Dashboard() {
               <div className="mode-foot">
                 <span className="status">
                   <span className={`dot ${planOn || editing ? "accent" : ""}`} />
-                  {planOn ? "On" : editing ? "Draft, save the plan below to turn it on" : autoOn ? "Off, turning it on switches off Auto checkout" : "Off"}
+                  {editing ? "Draft, save the plan below to turn it on" : "Off"}
                 </span>
               </div>
             )}
           </article>
 
-          <article className={`mode ${autoOn ? "on" : planOn || editing ? "dim" : ""}`}>
+          <article className={`mode ${autoOn ? "on" : ""}`}>
             <div className="mode-head">
               <span className="mode-icon"><Timer /></span>
               <div style={{ flex: 1 }}>
@@ -239,7 +239,7 @@ export default function Dashboard() {
             <div className="mode-foot">
               <span className="status">
                 <span className={`dot ${autoOn ? "accent" : ""}`} />
-                {autoOn ? "On, every weekday" : planOn ? "Off, turning it on cancels your scheduled day" : "Off"}
+                {autoOn ? (planOn ? `On, every weekday except ${prettyDate(me.plan!.plan_date)}` : "On, every weekday") : "Off"}
               </span>
             </div>
           </article>
@@ -327,7 +327,7 @@ export default function Dashboard() {
             <p className="hint">A channel you are in, a person as a direct message, or yourself. Sent as you</p>
             {!me.slackConnected && <div className="notice warn" style={{ marginTop: 16 }}><Info /><span>Slack is not connected, so this update will not be sent. Connect it below</span></div>}
             <div className="actions">
-              <button className="btn btn-primary" disabled={busy}><Check />{busy ? "Saving" : planOn ? "Save changes" : autoOn ? "Save and switch off Auto checkout" : "Save plan"}</button>
+              <button className="btn btn-primary" disabled={busy}><Check />{busy ? "Saving" : planOn ? "Save changes" : "Save plan"}</button>
               <button type="button" className="btn btn-ghost" onClick={() => setEditing(false)} disabled={busy}>Cancel</button>
             </div>
           </form>

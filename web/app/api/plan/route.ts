@@ -1,8 +1,11 @@
 // Feature 1: day plan (date + optional leave time + today's update -> Slack channel).
-import { NextResponse } from "next/server";
+import { NextResponse, after } from "next/server";
+import { runTick } from "@/lib/engine.ts";
 import { sql } from "@/lib/db.ts";
 import { requireEmployee } from "@/lib/session.ts";
 import { ist } from "@/lib/time.ts";
+
+export const maxDuration = 120; // after(runTick) may wait on a cold HRMS
 
 export async function POST(req: Request) {
   const r = await requireEmployee();
@@ -32,16 +35,16 @@ export async function POST(req: Request) {
   if (!/^[A-Za-z0-9._-]{1,80}$/.test(channel))
     return NextResponse.json({ error: "Choose where to send the update (a channel or a person)" }, { status: 400 });
 
-  // One plan at a time; this also switches Auto checkout off (only one feature can be on).
+  // One plan at a time. Auto checkout stays on: the plan takes priority on its date.
   await sql`UPDATE day_plans SET status = 'cancelled', result = 'Replaced by a new plan'
             WHERE employee_id = ${r.emp.id} AND status = 'pending'`;
   await sql`INSERT INTO day_plans (employee_id, plan_date, leave_time, update_text, channel, channel_label)
             VALUES (${r.emp.id}, ${date}, ${leaveTime}, ${updateText}, ${channel}, ${channelLabel})`;
-  await sql`UPDATE employees SET mode = 'day_plan', default_channel = ${channel}, default_channel_label = ${channelLabel},
+  await sql`UPDATE employees SET default_channel = ${channel}, default_channel_label = ${channelLabel},
             updated_at = now() WHERE id = ${r.emp.id}`;
-  // Rebuild today's schedule for the new plan, even if an earlier run today already finished
-  // (otherwise a second plan for the same day would never run).
-  await sql`DELETE FROM daily_runs WHERE employee_id = ${r.emp.id} AND run_date = ${today}`;
+  // A plan for today replaces today's row (even a finished one, or an auto run), so it runs instead.
+  if (date === today) await sql`DELETE FROM daily_runs WHERE employee_id = ${r.emp.id} AND run_date = ${today}`;
+  after(runTick); // schedule it now instead of at the next cron minute
   return NextResponse.json({ ok: true });
 }
 
@@ -49,7 +52,8 @@ export async function DELETE() {
   const r = await requireEmployee();
   if ("error" in r) return r.error;
   await sql`UPDATE day_plans SET status = 'cancelled', result = 'Turned off' WHERE employee_id = ${r.emp.id} AND status = 'pending'`;
-  await sql`UPDATE employees SET mode = 'off', updated_at = now() WHERE id = ${r.emp.id} AND mode = 'day_plan'`;
+  // Today's pending plan run goes away; if Auto checkout is on, it takes over today right away.
   await sql`DELETE FROM daily_runs WHERE employee_id = ${r.emp.id} AND run_date = ${ist().date} AND status = 'waiting'`;
+  after(runTick);
   return NextResponse.json({ ok: true });
 }

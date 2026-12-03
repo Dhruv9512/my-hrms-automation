@@ -20,18 +20,15 @@ const LAST_CHECK_IN_MINUTE = 23 * 60; // stop waiting for check-in at 23:00 IST
 export async function seedToday(now = new Date()) {
   const today = ist(now).date;
 
-  // Day plans whose date passed without running -> missed; feature switches off.
+  // Day plans whose date passed without running -> missed.
   await sql`UPDATE day_plans SET status = 'missed', result = 'Date passed before it could run'
             WHERE status = 'pending' AND plan_date < ${today}`;
-  await sql`UPDATE employees e SET mode = 'off', updated_at = now()
-            WHERE e.mode = 'day_plan' AND NOT EXISTS (
-              SELECT 1 FROM day_plans p WHERE p.employee_id = e.id AND p.status = 'pending' AND p.plan_date >= ${today})`;
 
-  // Feature 1: a plan for today.
+  // Feature 1 first: a plan for today takes the day's single row, so it wins over auto (ON CONFLICT below).
   await sql`INSERT INTO daily_runs (employee_id, run_date, kind, plan_id, message)
             SELECT e.id, ${today}, 'day_plan', p.id, 'Waiting'
             FROM employees e JOIN day_plans p ON p.employee_id = e.id AND p.status = 'pending' AND p.plan_date = ${today}
-            WHERE e.mode = 'day_plan' AND NOT e.admin_disabled
+            WHERE NOT e.admin_disabled
             ON CONFLICT (employee_id, run_date) DO NOTHING`;
 
   // Feature 2: auto checkout, Monday to Friday.
@@ -80,10 +77,6 @@ async function setRun(run: Run, fields: { status?: string; next?: Date; target?:
 async function finishPlan(run: Run, status: "done" | "failed" | "missed", result: string) {
   if (!run.plan_id) return;
   await sql`UPDATE day_plans SET status = ${status}, result = ${result}, executed_at = now() WHERE id = ${run.plan_id}`;
-  // A day plan is one-off: afterwards the feature switches back off (auto does NOT turn on by itself).
-  await sql`UPDATE employees SET mode = 'off', updated_at = now()
-            WHERE id = ${run.employee_id} AND mode = 'day_plan'
-              AND NOT EXISTS (SELECT 1 FROM day_plans WHERE employee_id = ${run.employee_id} AND status = 'pending' AND id <> ${run.plan_id})`;
 }
 
 async function sendToSlack(emp: Record<string, any>, channel: string, label: string | null, text: string): Promise<{ ok: boolean; note: string }> {
@@ -120,7 +113,7 @@ export async function processRun(run: Run, now = new Date()) {
   if (!emp || (await isPaused())) return setRun(run, { status: "skipped", message: "Paused by admin" });
   if (emp.admin_disabled) return setRun(run, { status: "skipped", message: "Disabled by admin" });
   if (run.kind === "auto" && emp.mode !== "auto") return setRun(run, { status: "skipped", message: "Auto checkout was turned off" });
-  if (run.kind === "day_plan" && (emp.mode !== "day_plan" || plan?.status !== "pending"))
+  if (run.kind === "day_plan" && plan?.status !== "pending")
     return setRun(run, { status: "skipped", message: "Day plan was turned off" });
 
   try {

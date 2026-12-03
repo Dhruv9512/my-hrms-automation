@@ -89,3 +89,6 @@ ALTER TABLE daily_runs ADD COLUMN IF NOT EXISTS break_seconds INT;
 ALTER TABLE daily_runs ADD COLUMN IF NOT EXISTS worked_seconds INT;
 ALTER TABLE daily_runs ADD COLUMN IF NOT EXISTS on_break      BOOLEAN;
 ALTER TABLE daily_runs ADD COLUMN IF NOT EXISTS checked_at    TIMESTAMPTZ;
+
+-- employees.mode now only means Auto checkout ('auto' | 'off'); a Scheduled day is "on" when a pending plan exists.
+UPDATE employees SET mode = 'off' WHERE mode = 'day_plan';
